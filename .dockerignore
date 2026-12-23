@@ -1,0 +1,13 @@
+.venv
+data
+docs
+tests
+scripts
+__pycache__
+*.pyc
+*.db
+*.token
+*.md
+!README.md
+bench-results.json
+.git

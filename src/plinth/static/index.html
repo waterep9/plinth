@@ -1,0 +1,755 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plinth · 数据库 Schema 变更编排平台</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230e7490'/%3E%3Cpath d='M8 22V10h7a3 3 0 0 1 0 6h-7m12-6v12h5' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #f3f6f9; --panel: #ffffff; --line: #e1e7ef; --line-2: #cbd6e3;
+    --ink: #14212e; --muted: #5b6a7d; --faint: #8d9aab;
+    --brand: #0e7490; --brand-2: #0b5f76; --brand-soft: #e4f4f8;
+    --navy: #0f1c29; --navy-2: #1b2d40;
+    --ok: #067647; --ok-bg: #e6f6ec; --bad: #b42318; --bad-bg: #fde8e6;
+    --warn: #b54708; --warn-bg: #fff3d6; --info: #175cd3; --info-bg: #e8f1ff;
+    --purple: #6941c6; --purple-bg: #f2ecfd; --teal: #0e7090; --teal-bg: #e3f5f9;
+    --mono: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+    --radius: 12px;
+    --shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 2px 6px rgba(16, 24, 40, .05);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+  button { font: inherit; cursor: pointer; }
+  input, select, textarea { font: inherit; color: var(--ink); background: #fff; border: 1px solid var(--line-2);
+    border-radius: 8px; padding: 7px 10px; outline: none; }
+  input:focus, select:focus, textarea:focus { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(14, 116, 144, .14); }
+  textarea { resize: vertical; min-height: 68px; font-family: var(--mono); font-size: 12px; }
+  header { position: sticky; top: 0; z-index: 20; background: var(--navy); color: #eef2f8;
+    display: flex; align-items: center; gap: 14px; padding: 0 20px; height: 58px; box-shadow: 0 2px 10px rgba(0,0,0,.18); }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; white-space: nowrap; }
+  .brand .logo { width: 30px; height: 30px; border-radius: 9px; background: var(--brand); display: grid; place-items: center;
+    color: #fff; font-family: var(--mono); font-size: 13px; font-weight: 800; }
+  .brand small { font-weight: 400; color: #9fb4c7; font-size: 12px; margin-left: 2px; }
+  nav { display: flex; gap: 3px; margin-left: 8px; flex-wrap: wrap; }
+  nav button { background: transparent; border: 0; color: #c5d3e2; padding: 7px 12px; border-radius: 8px; font-size: 13px; white-space: nowrap; }
+  nav button:hover { background: var(--navy-2); color: #fff; }
+  nav button.active { background: var(--brand); color: #fff; font-weight: 600; }
+  .spacer { flex: 1; }
+  .hdr-right { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+  .hdr-right input { width: 220px; background: var(--navy-2); color: #eef2f8; border: 1px solid #33495f; font-family: var(--mono); font-size: 12px; padding: 6px 9px; }
+  .btn-top { background: var(--navy-2); color: #e7edf5; border: 1px solid #3a526a; border-radius: 8px; padding: 6px 11px; font-size: 12px; }
+  .btn-top:hover { border-color: #6b88a3; }
+  .session-chip { font-size: 12px; padding: 4px 9px; border-radius: 999px; background: #1f3448; color: #c9d8e8; border: 1px solid #344d66; max-width: 210px; overflow: hidden; text-overflow: ellipsis; }
+  .session-chip.on { background: #0f3d2e; border-color: #1f6b52; color: #c8f3e0; }
+  .session-chip.bad { background: #4a1a15; border-color: #7a2d24; color: #f6c9c3; }
+  main { max-width: 1380px; margin: 0 auto; padding: 20px 22px 70px; }
+  .tab { display: none; }
+  .tab.active { display: block; }
+  .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; margin-bottom: 14px; flex-wrap: wrap; }
+  h1 { font-size: 21px; margin: 0; letter-spacing: .2px; }
+  h2 { font-size: 15px; margin: 0; }
+  h3 { font-size: 13px; margin: 0 0 8px; color: var(--muted); font-weight: 600; }
+  .sub { color: var(--muted); font-size: 13px; margin: 4px 0 0; }
+  .muted { color: var(--muted); }
+  .mono { font-family: var(--mono); font-size: 12px; }
+  .hint { font-size: 12px; color: var(--faint); }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; box-shadow: var(--shadow); margin-bottom: 16px; }
+  .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+  .grid { display: grid; gap: 14px; }
+  .grid-2 { grid-template-columns: 1.05fr .95fr; }
+  .grid-2e { grid-template-columns: 1fr 1fr; }
+  .grid-3 { grid-template-columns: 1.1fr .9fr; }
+  @media (max-width: 1000px) { .grid-2, .grid-2e, .grid-3 { grid-template-columns: 1fr; } .hdr-right input { width: 150px; } }
+  .cards { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; margin-bottom: 16px; }
+  @media (max-width: 1150px) { .cards { grid-template-columns: repeat(3, 1fr); } }
+  @media (max-width: 720px) { .cards { grid-template-columns: repeat(2, 1fr); } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 13px 15px; box-shadow: var(--shadow); }
+  .card .k { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .card .v { font-size: 25px; font-weight: 700; letter-spacing: .3px; margin-top: 3px; font-family: var(--mono); }
+  .card .d { font-size: 11.5px; color: var(--faint); margin-top: 2px; }
+  .card.blue { border-top: 3px solid var(--brand); }
+  .card.green { border-top: 3px solid #12b76a; }
+  .card.orange { border-top: 3px solid #f79009; }
+  .card.purple { border-top: 3px solid #7a5af8; }
+  .card.red { border-top: 3px solid #e5484d; }
+  .card.teal { border-top: 3px solid #0e9384; }
+  .badge { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+  .badge.ok { background: var(--ok-bg); color: var(--ok); }
+  .badge.bad { background: var(--bad-bg); color: var(--bad); }
+  .badge.warn { background: var(--warn-bg); color: var(--warn); }
+  .badge.info { background: var(--info-bg); color: var(--info); }
+  .badge.gray { background: #eef2f7; color: var(--muted); }
+  .badge.purple { background: var(--purple-bg); color: var(--purple); }
+  .badge.teal { background: var(--teal-bg); color: var(--teal); }
+  .btn { border: 1px solid var(--line-2); background: #fff; color: var(--ink); padding: 7px 12px; border-radius: 8px; font-size: 13px; }
+  .btn:hover { border-color: #9db0cc; background: #f8faff; }
+  .btn.primary { background: var(--brand); border-color: var(--brand); color: #fff; font-weight: 600; }
+  .btn.primary:hover { background: var(--brand-2); }
+  .btn.danger { color: var(--bad); border-color: #f3c3bd; background: #fff8f7; }
+  .btn.danger:hover { background: var(--bad-bg); }
+  .btn.sm { padding: 4px 9px; font-size: 12px; border-radius: 7px; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .form-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
+  .field { display: flex; flex-direction: column; gap: 4px; min-width: 120px; }
+  .field label { font-size: 12px; color: var(--muted); }
+  .field.grow { flex: 1; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: .4px; color: var(--faint); font-weight: 600; padding: 7px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td { padding: 8px 8px; border-bottom: 1px solid #eef2f7; vertical-align: top; font-size: 13px; }
+  tr:last-child td { border-bottom: 0; }
+  tbody tr:hover td { background: #f8fbfd; }
+  tr.clickable { cursor: pointer; }
+  tr.sel td { background: var(--brand-soft) !important; }
+  .empty { color: var(--faint); padding: 18px 6px; text-align: center; font-size: 13px; }
+  pre.code { background: #0e1b28; color: #d7e6f3; border-radius: 10px; padding: 12px 14px; font-family: var(--mono); font-size: 12px; overflow: auto; max-height: 300px; margin: 0; white-space: pre-wrap; word-break: break-word; }
+  .kv { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); margin: 4px 0; }
+  .kv b { color: var(--ink); font-weight: 600; }
+  .toast { position: fixed; right: 20px; bottom: 20px; z-index: 50; background: #0f1c29; color: #fff; padding: 10px 15px; border-radius: 10px;
+    font-size: 13px; box-shadow: 0 8px 24px rgba(0,0,0,.25); opacity: 0; transform: translateY(8px); transition: all .18s; pointer-events: none; max-width: 460px; }
+  .toast.show { opacity: 1; transform: translateY(0); }
+  .toast.err { background: #8f1d14; }
+  .banner { border-radius: 9px; padding: 9px 12px; font-size: 13px; margin-bottom: 10px; }
+  .banner.ok { background: var(--ok-bg); color: var(--ok); border: 1px solid #bde8cf; }
+  .banner.bad { background: var(--bad-bg); color: var(--bad); border: 1px solid #f5c7c2; }
+  .banner.info { background: var(--info-bg); color: var(--info); border: 1px solid #c6dbfc; }
+  .banner.warn { background: var(--warn-bg); color: var(--warn); border: 1px solid #f2d79b; }
+  .schema-table { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; background: #fbfdff; }
+  .schema-table .tname { font-family: var(--mono); font-weight: 700; font-size: 13px; margin-bottom: 6px; color: var(--brand-2); }
+  .col-line { font-family: var(--mono); font-size: 12px; color: #2b3b4d; padding: 1px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .col-line .pk { color: #b54708; font-weight: 700; }
+  .col-line .nn { color: #6941c6; font-weight: 600; }
+  .col-line .ix { color: #0e7090; font-weight: 600; }
+  .pill { display: inline-block; font-family: var(--mono); font-size: 11px; padding: 1px 6px; border-radius: 5px; background: #eef2f7; color: var(--muted); }
+  .steps { display: flex; flex-direction: column; gap: 6px; }
+  .step { border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; background: #fbfdff; }
+  .step .top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .step .idx { font-family: var(--mono); font-size: 11px; color: var(--faint); }
+  .step .key { font-family: var(--mono); font-size: 12px; font-weight: 600; }
+  .step .sum { font-size: 12px; color: var(--muted); }
+  .step .detail { margin-top: 5px; font-size: 11.5px; color: var(--muted); font-family: var(--mono); white-space: pre-wrap; word-break: break-word; }
+  .split { display: grid; grid-template-columns: 420px 1fr; gap: 14px; align-items: start; }
+  @media (max-width: 1080px) { .split { grid-template-columns: 1fr; } }
+  .scroll { max-height: 560px; overflow: auto; }
+  .action-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+  .check { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><div class="logo">PL</div>Plinth <small>数据库 Schema 变更编排平台</small></div>
+  <nav id="nav">
+    <button data-tab="overview">总览</button>
+    <button data-tab="targets">目标库</button>
+    <button data-tab="changesets">变更集</button>
+    <button data-tab="releases">发布单</button>
+    <button data-tab="backfills">回填</button>
+    <button data-tab="jobs">作业</button>
+    <button data-tab="audit">审计</button>
+    <button data-tab="keys">密钥</button>
+  </nav>
+  <div class="spacer"></div>
+  <div class="hdr-right">
+    <span class="session-chip" id="sessionChip">未连接</span>
+    <input id="token" type="password" placeholder="API Key（pl_...）" autocomplete="off">
+    <button class="btn-top" id="applyToken">应用令牌</button>
+  </div>
+</header>
+
+<main>
+  <!-- 总览 -->
+  <section id="tab-overview" class="tab">
+    <div class="page-head">
+      <div><h1>系统总览</h1><p class="sub">变更计划 → 静态护栏 → 两阶段审批 → 租约执行（在线回填 / 契约校验）→ 漂移检测 → 可验证回滚。</p></div>
+      <button class="btn" onclick="loadOverview()">刷新</button>
+    </div>
+    <div class="cards" id="ovCards"></div>
+    <div class="grid grid-2">
+      <div class="panel">
+        <div class="panel-head"><h2>待审批发布单</h2><span class="hint">审批人与提交人分离</span></div>
+        <div id="ovPending"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>漂移目标库</h2><span class="hint">现场 Schema 与期望指纹对比</span></div>
+        <div id="ovDrift"></div>
+      </div>
+    </div>
+    <div class="grid grid-2">
+      <div class="panel">
+        <div class="panel-head"><h2>最近作业</h2><button class="btn sm" onclick="tickOnce()">推进队列（tick）</button></div>
+        <div id="ovJobs"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>最近审计</h2><span class="hint">哈希链只追加</span></div>
+        <div id="ovAudit"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 目标库 -->
+  <section id="tab-targets" class="tab">
+    <div class="page-head">
+      <div><h1>目标库</h1><p class="sub">每个目标库是一份可被审计的现场 Schema；基线 → 期望指纹随发布成功推进，外部直连改表会表现为漂移。</p></div>
+      <div class="form-row">
+        <input id="newTargetName" placeholder="目标名，如 billing-db" style="width:200px">
+        <input id="newTargetNote" placeholder="备注（可选）" style="width:240px">
+        <button class="btn primary" onclick="createTarget()">注册目标库</button>
+        <button class="btn" onclick="loadTargets()">刷新</button>
+      </div>
+    </div>
+    <div class="split">
+      <div class="panel">
+        <div class="panel-head"><h2>目标列表</h2><span class="hint" id="targetCount"></span></div>
+        <div class="scroll" id="targetList"></div>
+      </div>
+      <div class="panel" id="targetDetailPanel">
+        <div class="empty">选择左侧目标库查看现场 Schema、指纹与漂移明细</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 变更集 -->
+  <section id="tab-changesets" class="tab">
+    <div class="page-head">
+      <div><h1>变更集</h1><p class="sub">变更集不可变、按目标版本递增；发布前经静态护栏（内存 Schema 推演）检查，阻断级发现直接拒绝。</p></div>
+      <button class="btn" onclick="loadChangesets()">刷新</button>
+    </div>
+    <div class="split">
+      <div class="panel">
+        <div class="panel-head"><h2>变更集列表</h2><span class="hint" id="csCount"></span></div>
+        <div class="scroll" id="csList"></div>
+      </div>
+      <div class="panel" id="csDetailPanel">
+        <div class="empty">选择左侧变更集查看步骤与静态护栏发现</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 发布单 -->
+  <section id="tab-releases" class="tab">
+    <div class="page-head">
+      <div><h1>发布单</h1><p class="sub">发布单钉住变更集版本与基线指纹；审批后排队，由租约 + 围栏令牌的执行器推进；失败可部分回滚或按记录反演撤销。</p></div>
+      <div class="form-row">
+        <select id="relFilter">
+          <option value="">全部状态</option>
+          <option value="pending_approval">待审批</option>
+          <option value="queued">排队中</option>
+          <option value="running">执行中</option>
+          <option value="succeeded">成功</option>
+          <option value="failed">失败</option>
+          <option value="cancelled">已取消</option>
+          <option value="rejected">已驳回</option>
+          <option value="rolling_back">回滚中</option>
+          <option value="rolled_back">已回滚</option>
+          <option value="rollback_failed">回滚失败</option>
+        </select>
+        <button class="btn" onclick="loadReleases()">刷新</button>
+      </div>
+    </div>
+    <div class="panel">
+      <div id="relList"></div>
+    </div>
+    <div class="panel" id="relDetailPanel">
+      <div class="empty">点击上方任一行查看发布单详情与操作</div>
+    </div>
+  </section>
+
+  <!-- 回填 -->
+  <section id="tab-backfills" class="tab">
+    <div class="page-head">
+      <div><h1>在线回填检查点</h1><p class="sub">按主键 keyset 分页、批内事务、每批落检查点；崩溃或取消后按同一检查点续跑，谓词或目标列变化才会生成新检查点。</p></div>
+      <button class="btn" onclick="loadBackfills()">刷新</button>
+    </div>
+    <div class="panel"><div id="bfList"></div></div>
+  </section>
+
+  <!-- 作业 -->
+  <section id="tab-jobs" class="tab">
+    <div class="page-head">
+      <div><h1>作业队列</h1><p class="sub">迁移 / 回滚作业共享一张队列：租约 owner + token 围栏、attempts 计数、指数退避 visible_at、超限进死信。</p></div>
+      <div class="form-row">
+        <button class="btn" onclick="loadJobs()">刷新</button>
+        <button class="btn primary" onclick="tickOnce()">处理一个作业</button>
+      </div>
+    </div>
+    <div class="panel"><div id="jobList"></div></div>
+  </section>
+
+  <!-- 审计 -->
+  <section id="tab-audit" class="tab">
+    <div class="page-head">
+      <div><h1>审计日志</h1><p class="sub">每条记录携带前一条哈希：hash = sha256(prev | ts | actor | action | target | detail)，篡改任一条会在此处被定位。</p></div>
+      <div class="form-row">
+        <input id="auditAction" placeholder="按 action 过滤，如 release.rolled_back" style="width:260px">
+        <button class="btn" onclick="loadAudit()">查询</button>
+        <button class="btn primary" onclick="verifyAudit()">校验哈希链</button>
+      </div>
+    </div>
+    <div id="auditVerify"></div>
+    <div class="panel"><div id="auditList"></div></div>
+  </section>
+
+  <!-- 密钥 -->
+  <section id="tab-keys" class="tab">
+    <div class="page-head">
+      <div><h1>API Key</h1><p class="sub">Key 只保存 sha256 摘要与前缀；作用域决定可执行动作，审批动作要求 submitter 与 approver 分离。</p></div>
+      <button class="btn" onclick="loadKeys()">刷新</button>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><h2>创建 Key</h2><span class="hint">新 Key 明文只在创建响应中出现一次</span></div>
+      <div class="form-row">
+        <input id="newKeyName" placeholder="名称，如 release-bot" style="width:200px">
+        <input id="newKeyScopes" placeholder="作用域，逗号分隔：read,write,approve" style="width:320px" value="read,write">
+        <button class="btn primary" onclick="createKey()">创建</button>
+      </div>
+      <pre class="code" id="newKeyResult" style="display:none;margin-top:12px"></pre>
+    </div>
+    <div class="panel"><div id="keyList"></div></div>
+  </section>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const S = { token: "", overview: null, targets: [], target: null, changesets: [], changeset: null,
+  releases: [], release: null, tabs: ["overview","targets","changesets","releases","backfills","jobs","audit","keys"] };
+
+const $ = (id) => document.getElementById(id);
+const esc = (v) => String(v === null || v === undefined ? "" : v).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmtTime = (ts) => { if (!ts) return "-"; const d = new Date(ts * 1000); return d.toLocaleString("zh-CN", { hour12: false }); };
+const short = (s, n = 12) => s ? String(s).slice(0, n) : "-";
+
+function toast(msg, isErr) {
+  const el = $("toast"); el.textContent = msg; el.className = "toast show" + (isErr ? " err" : "");
+  clearTimeout(toast._t); toast._t = setTimeout(() => { el.className = "toast"; }, 2600);
+}
+
+async function api(path, opts = {}) {
+  const headers = Object.assign({}, opts.headers || {});
+  if (S.token) headers["X-API-Key"] = S.token;
+  if (opts.body !== undefined) headers["Content-Type"] = "application/json";
+  const res = await fetch(path, { method: opts.method || "GET", headers, body: opts.body === undefined ? undefined : JSON.stringify(opts.body) });
+  let data = null;
+  try { data = await res.json(); } catch (e) { data = null; }
+  if (!res.ok) {
+    const msg = data && (data.message || data.error) ? (data.error ? data.error + "：" + (data.message || "") : data.message) : ("HTTP " + res.status);
+    const err = new Error(msg); err.status = res.status; err.data = data; throw err;
+  }
+  return data;
+}
+
+function badgeState(state) {
+  const map = {
+    succeeded: ["ok", "成功"], pending_approval: ["warn", "待审批"], queued: ["info", "排队中"],
+    running: ["purple", "执行中"], failed: ["bad", "失败"], cancelled: ["gray", "已取消"],
+    rejected: ["gray", "已驳回"], rolling_back: ["warn", "回滚中"], rolled_back: ["teal", "已回滚"],
+    rollback_failed: ["bad", "回滚失败"], done: ["ok", "完成"], leased: ["purple", "已认领"],
+    dead: ["bad", "死信"], undone: ["teal", "已撤销"], rollback_skipped: ["gray", "回滚跳过"],
+    completed: ["ok", "完成"], in_progress: ["info", "进行中"], pending: ["gray", "待执行"]
+  };
+  const [cls, text] = map[state] || ["gray", state || "-"];
+  return `<span class="badge ${cls}">${esc(text)}</span>`;
+}
+
+/* ---------------- 路由 ---------------- */
+function parseHash() {
+  const raw = (location.hash || "#overview").slice(1);
+  const parts = raw.split("/");
+  return { tab: S.tabs.includes(parts[0]) ? parts[0] : "overview", id: parts[1] || "" };
+}
+function showTab(tab, id) {
+  if (!S.tabs.includes(tab)) tab = "overview";
+  document.querySelectorAll("section.tab").forEach(el => el.classList.toggle("active", el.id === "tab-" + tab));
+  document.querySelectorAll("#nav button").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+  if (tab === "overview") loadOverview();
+  if (tab === "targets") loadTargets(id);
+  if (tab === "changesets") loadChangesets(id);
+  if (tab === "releases") loadReleases(id);
+  if (tab === "backfills") loadBackfills();
+  if (tab === "jobs") loadJobs();
+  if (tab === "audit") loadAudit();
+  if (tab === "keys") loadKeys();
+}
+function go(tab, id) {
+  const target = "#" + tab + (id ? "/" + id : "");
+  if (location.hash === target) showTab(tab, id); else location.hash = target;
+}
+window.addEventListener("hashchange", () => { const h = parseHash(); showTab(h.tab, h.id); });
+
+/* ---------------- 令牌 ---------------- */
+async function applyToken() {
+  S.token = $("token").value.trim();
+  localStorage.setItem("plinth_token", S.token);
+  await refreshSession();
+  showTab(parseHash().tab, parseHash().id);
+}
+async function refreshSession() {
+  const chip = $("sessionChip");
+  if (!S.token) { chip.textContent = "未连接"; chip.className = "session-chip"; return; }
+  try {
+    await api("/api/v1/overview");
+    chip.textContent = "已鉴权 " + short(S.token, 11);
+    chip.className = "session-chip on";
+  } catch (e) {
+    chip.textContent = "令牌无效"; chip.className = "session-chip bad";
+  }
+}
+
+/* ---------------- 总览 ---------------- */
+async function loadOverview() {
+  try {
+    const [ov, pending, targets, jobs, audit] = await Promise.all([
+      api("/api/v1/overview"),
+      api("/api/v1/releases?state=pending_approval"),
+      api("/api/v1/targets"),
+      api("/api/v1/jobs?limit=8"),
+      api("/api/v1/audit?limit=8")
+    ]);
+    S.overview = ov;
+    const byState = ov.releases.by_state || {};
+    $("ovCards").innerHTML = `
+      <div class="card blue"><div class="k">目标库</div><div class="v">${ov.targets.total}</div><div class="d">漂移 ${ov.targets.drifted} 个</div></div>
+      <div class="card teal"><div class="k">变更集</div><div class="v">${ov.changesets.total}</div><div class="d">不可变版本</div></div>
+      <div class="card orange"><div class="k">活跃发布单</div><div class="v">${ov.releases.active}</div><div class="d">执行/待审批/回滚中</div></div>
+      <div class="card green"><div class="k">成功发布</div><div class="v">${byState.succeeded || 0}</div><div class="d">失败 ${byState.failed || 0} · 已回滚 ${byState.rolled_back || 0}</div></div>
+      <div class="card purple"><div class="k">回填检查点</div><div class="v">${ov.backfills.total}</div><div class="d">完成 ${(ov.backfills.by_state || {}).completed || 0}</div></div>
+      <div class="card red"><div class="k">审计条目</div><div class="v">${ov.audit_entries}</div><div class="d">活跃 Key ${ov.keys.active}</div></div>`;
+    $("ovPending").innerHTML = pending.items.length ? pending.items.map(r => `
+      <div class="step"><div class="top">${badgeState(r.state)}<span class="key">${esc(r.id)}</span>
+        <span class="sum">变更集 v${esc(r.changeset_version)} · ${esc(r.changeset_id)}</span>
+        <span class="spacer"></span><button class="btn sm" onclick="go('releases','${esc(r.id)}')">查看</button></div>
+        <div class="detail">目标 ${esc(r.target_id)} · 变更集 v${esc(r.changeset_version)} · 提交人 ${esc(r.created_by)}</div></div>`).join("")
+      : `<div class="empty">没有待审批的发布单</div>`;
+    const drifted = targets.items.filter(t => t.drifted);
+    $("ovDrift").innerHTML = drifted.length ? drifted.map(t => {
+      const d = t.drift_detail || {};
+      return `<div class="step"><div class="top"><span class="badge bad">漂移</span><span class="key">${esc(t.name)}</span>
+        <span class="spacer"></span><button class="btn sm" onclick="go('targets','${esc(t.id)}')">查看</button></div>
+        <div class="detail">新增表 ${(d.tables_added || []).length} · 变更表 ${(d.tables_changed || []).length} · 缺失表 ${(d.tables_removed || []).length}</div></div>`;
+    }).join("") : `<div class="empty">全部目标库与期望指纹一致</div>`;
+    $("ovJobs").innerHTML = tableHTML(["作业", "类型", "状态", "尝试", "最近错误"],
+      jobs.items.slice(0, 8).map(j => [`#${j.id}`, esc(j.kind), badgeState(j.state), j.attempts + "/" + j.max_attempts,
+        `<span class="muted">${esc((j.last_error || "").slice(0, 60)) || "-"}</span>`]));
+    $("ovAudit").innerHTML = tableHTML(["ID", "动作", "对象", "时间"],
+      audit.items.slice(0, 8).map(a => [a.id, `<span class="mono">${esc(a.action)}</span>`, `<span class="mono">${esc(short(a.target, 16))}</span>`, fmtTime(a.ts)]));
+  } catch (e) { toast(e.message, true); }
+}
+
+/* ---------------- 通用表格 ---------------- */
+function tableHTML(headers, rows) {
+  if (!rows.length) return `<div class="empty">暂无数据</div>`;
+  return `<table><thead><tr>${headers.map(h => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>` +
+    rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join("")}</tr>`).join("") + `</tbody></table>`;
+}
+
+/* ---------------- 目标库 ---------------- */
+async function loadTargets(selectId) {
+  try {
+    const data = await api("/api/v1/targets");
+    S.targets = data.items;
+    $("targetCount").textContent = `${data.items.length} 个目标 · ${data.items.filter(t => t.drifted).length} 个漂移`;
+    $("targetList").innerHTML = data.items.length ? `<table><thead><tr><th>目标</th><th>状态</th><th>提交/更新时间</th></tr></thead><tbody>` +
+      data.items.map(t => `<tr class="clickable ${S.target && S.target.target.id === t.id ? "sel" : ""}" onclick="go('targets','${esc(t.id)}')">
+        <td><div style="font-weight:600">${esc(t.name)}</div><div class="hint">${esc(t.note || "")}</div></td>
+        <td>${t.drifted ? '<span class="badge bad">漂移</span>' : '<span class="badge ok">一致</span>'}</td>
+        <td class="muted">${fmtTime(t.last_checked_at)}</td></tr>`).join("") + `</tbody></table>`
+      : `<div class="empty">还没有目标库，注册一个开始</div>`;
+    const id = selectId || (parseHash().tab === "targets" ? parseHash().id : "");
+    if (id) await loadTargetDetail(id);
+  } catch (e) { toast(e.message, true); }
+}
+async function loadTargetDetail(id) {
+  try {
+    const d = await api(`/api/v1/targets/${id}`);
+    S.target = d;
+    const t = d.target, drift = d.drift, schema = d.schema;
+    const tables = Object.entries(schema.tables || {});
+    const schemaHTML = tables.length ? tables.map(([name, tbl]) => {
+      const ixByCol = {};
+      (tbl.indexes || []).forEach(ix => (ix.columns || []).forEach(c => { (ixByCol[c] = ixByCol[c] || []).push(ix.name); }));
+      return `<div class="schema-table"><div class="tname">${esc(name)}</div>` +
+        (tbl.columns || []).map(c => `<div class="col-line">${c.name} <span class="muted">${esc(c.type || "")}</span>` +
+          (c.pk ? ' <span class="pk">PK</span>' : '') + (c.not_null ? ' <span class="nn">NOT NULL</span>' : '') +
+          (c.default !== null && c.default !== undefined ? ` <span class="muted">DEFAULT ${esc(c.default)}</span>` : '') +
+          ((ixByCol[c.name] || []).length ? ` <span class="ix">IDX:${esc(ixByCol[c.name].join(","))}</span>` : '') + `</div>`).join("") +
+        ((tbl.indexes || []).length ? `<div class="col-line" style="margin-top:4px"><span class="muted">indexes: </span>${esc(tbl.indexes.map(i => i.name + "(" + (i.columns || []).join(",") + ")" + (i.unique ? " UNIQUE" : "")).join(" · "))}</div>` : "") +
+        `</div>`;
+    }).join("") : `<div class="empty">目标库当前没有表</div>`;
+    const dDetail = (drift && drift.diff) || {};
+    $("targetDetailPanel").innerHTML = `
+      <div class="panel-head"><h2>${esc(t.name)} <span class="mono muted" style="font-weight:400">${esc(t.id)}</span></h2>
+        <div class="action-bar" style="margin-top:0">
+          <button class="btn sm" onclick="checkDrift('${esc(t.id)}')">检查漂移</button>
+          <button class="btn sm" onclick="adoptDrift('${esc(t.id)}')">采纳现状为期望</button>
+        </div></div>
+      <p class="sub" style="margin-top:-4px">${esc(t.note || "")}</p>
+      <div class="kv"><span>基线指纹 <b class="mono">${short(t.baseline_fingerprint, 16)}</b></span>
+        <span>期望指纹 <b class="mono">${short(t.expected_fingerprint, 16)}</b></span>
+        <span>现场指纹 <b class="mono">${short(t.observed_fingerprint, 16)}</b></span></div>
+      <div class="kv"><span>最近检查 <b>${fmtTime(t.last_checked_at)}</b></span>
+        <span>状态 <b>${drift.drifted ? '<span class="badge bad">漂移</span>' : '<span class="badge ok">一致</span>'}</b></span>
+        <span class="badge ok" style="margin-left:6px">现场指纹 ${short(drift.live_fingerprint, 12)}</span></div>
+      ${drift.drifted ? `<div class="banner warn">漂移明细：新增表 ${esc(JSON.stringify(dDetail.tables_added || []))}；变更表 ${esc(JSON.stringify((dDetail.tables_changed || []).map(c => typeof c === "string" ? c : (c.name || c.table || JSON.stringify(c))))) }；缺失表 ${esc(JSON.stringify(dDetail.tables_removed || []))}</div>` : ""}
+      <h3>现场 Schema（${tables.length} 张表）</h3>
+      <div class="scroll">${schemaHTML}</div>`;
+  } catch (e) { toast(e.message, true); }
+}
+async function createTarget() {
+  const name = $("newTargetName").value.trim();
+  if (!name) { toast("请填写目标名", true); return; }
+  try {
+    const r = await api("/api/v1/targets", { method: "POST", body: { name, note: $("newTargetNote").value.trim() } });
+    $("newTargetName").value = ""; $("newTargetNote").value = "";
+    toast("已注册目标库 " + r.target.id);
+    go("targets", r.target.id);
+  } catch (e) { toast(e.message, true); }
+}
+async function checkDrift(id) {
+  try { const r = await api(`/api/v1/targets/${id}/drift/check`, { method: "POST" }); toast(r.drift && r.drift.drifted ? "检测到漂移" : "Schema 与期望一致"); await loadTargetDetail(id); }
+  catch (e) { toast(e.message, true); }
+}
+async function adoptDrift(id) {
+  try { await api(`/api/v1/targets/${id}/drift/adopt`, { method: "POST" }); toast("已采纳现场 Schema 为新的期望指纹"); await loadTargetDetail(id); }
+  catch (e) { toast(e.message, true); }
+}
+
+/* ---------------- 变更集 ---------------- */
+function findingsHTML(cs) {
+  const fs = cs.findings || [];
+  if (!fs.length) return `<div class="hint">静态护栏未发现问题</div>`;
+  return fs.map(f => {
+    const cls = f.severity === "block" ? "bad" : f.severity === "warn" ? "warn" : "info";
+    return `<div class="step" style="margin-bottom:5px"><div class="top"><span class="badge ${cls}">${esc(f.severity)}</span>
+      <span class="key">${esc(f.code)}</span><span class="sum">${esc(f.message || f.detail || "")}</span></div></div>`;
+  }).join("");
+}
+async function loadChangesets(selectId) {
+  try {
+    const data = await api("/api/v1/changesets");
+    S.changesets = data.items;
+    $("csCount").textContent = `${data.items.length} 个变更集`;
+    $("csList").innerHTML = data.items.length ? `<table><thead><tr><th>版本</th><th>标题</th><th>护栏</th></tr></thead><tbody>` +
+      data.items.map(cs => {
+        const f = cs.finding_counts || {};
+        const canPost = S.token && (f.warn || f.info || f.block);
+        return `<tr class="clickable ${S.changeset && S.changeset.changeset.id === cs.id ? "sel" : ""}" onclick="go('changesets','${esc(cs.id)}')">
+          <td class="mono">#${cs.version}</td>
+          <td><div style="font-weight:600">${esc(cs.title)}</div><div class="hint">${esc(cs.target_id)} · ${cs.steps.length} 步</div></td>
+          <td>${f.block ? `<span class="badge bad">${f.block} 阻断</span>` : ""} ${f.warn ? `<span class="badge warn">${f.warn} 告警</span>` : ""} ${f.info ? `<span class="badge info">${f.info} 提示</span>` : ""} ${!canPost ? '<span class="badge ok">干净</span>' : ""}</td></tr>`;
+      }).join("") + `</tbody></table>` : `<div class="empty">暂无变更集</div>`;
+    const id = selectId || (parseHash().tab === "changesets" ? parseHash().id : "");
+    if (id) await loadChangesetDetail(id);
+  } catch (e) { toast(e.message, true); }
+}
+async function loadChangesetDetail(id) {
+  try {
+    const d = await api(`/api/v1/changesets/${id}`);
+    S.changeset = d; const cs = d.changeset;
+    const f = cs.finding_counts || {};
+    $("csDetailPanel").innerHTML = `
+      <div class="panel-head"><div><h2>${esc(cs.title)} <span class="mono muted" style="font-weight:400">${esc(cs.id)}</span></h2>
+        <div class="sub">目标 ${esc(cs.target_id)} · 版本 #${cs.version} · v${cs.version} · 作者 ${esc(cs.created_by)} · ${fmtTime(cs.created_at)}</div></div></div>
+      <p class="sub" style="margin-top:0">${esc(cs.description || "（无描述）")}</p>
+      <div class="kv"><span>Checksum <b class="mono">${short(cs.checksum, 20)}</b></span>
+        <span>破坏性步骤 <b>${cs.allow_destructive ? "已显式允许" : "未允许（阻断破坏性操作）"}</b></span>
+        <span>护栏 <b>阻断 ${f.block || 0} · 告警 ${f.warn || 0} · 提示 ${f.info || 0}</b></span></div>
+      <h3>静态护栏发现</h3>
+      ${findingsHTML(cs)}
+      <h3 style="margin-top:14px">步骤清单（${cs.steps.length}）</h3>
+      <div class="steps">${cs.steps.map((s, i) => `<div class="step"><div class="top"><span class="idx">${String(i + 1).padStart(2, "0")}</span>
+        <span class="key">${esc(s.key)}</span><span class="badge teal">${esc(s.op)}</span></div>
+        <div class="detail">${esc(JSON.stringify(s))}</div></div>`).join("")}</div>
+      <div class="action-bar"><button class="btn" onclick="go('releases')">去发布单列表</button></div>`;
+  } catch (e) { toast(e.message, true); }
+}
+
+/* ---------------- 发布单 ---------------- */
+async function loadReleases(selectId) {
+  try {
+    const state = $("relFilter").value;
+    const data = await api("/api/v1/releases?limit=200" + (state ? "&state=" + encodeURIComponent(state) : ""));
+    S.releases = data.items;
+    $("relList").innerHTML = data.items.length ? `<table><thead><tr><th>发布单</th><th>目标</th><th>标题</th><th>状态</th><th>提交人 / 审批人</th><th>时间</th></tr></thead><tbody>` +
+      data.items.map(r => `<tr class="clickable ${S.release && S.release.id === r.id ? "sel" : ""}" onclick="go('releases','${esc(r.id)}')">
+        <td class="mono">${esc(r.id)}</td><td class="mono">${esc(r.target_id)}</td>
+        <td><div style="font-weight:600">变更集 v${esc(r.changeset_version)}</div>
+          <div class="hint">${esc(r.note || r.changeset_id)}</div></td>
+        <td>${badgeState(r.state)}${r.error ? `<div class="hint" style="color:var(--bad)">${esc(r.error.code)}</div>` : ""}</td>
+        <td class="muted">${esc(r.created_by)}${r.approved_by ? " → " + esc(r.approved_by) : ""}</td>
+        <td class="muted">${fmtTime(r.created_at)}</td></tr>`).join("") + `</tbody></table>`
+      : `<div class="empty">没有符合条件的发布单</div>`;
+    const id = selectId || (parseHash().tab === "releases" ? parseHash().id : "");
+    if (id) await loadReleaseDetail(id);
+  } catch (e) { toast(e.message, true); }
+}
+function stepRunsHTML(steps) {
+  if (!steps || !steps.length) return `<div class="hint">尚未执行（审批通过并认领后生成步骤运行记录）</div>`;
+  return `<div class="steps">` + steps.map(s => `<div class="step"><div class="top">
+    <span class="idx">${String(s.step_index + 1).padStart(2, "0")}</span>
+    <span class="key">${esc(s.step_key)}</span><span class="badge teal">${esc(s.op)}</span>${badgeState(s.status)}
+    ${s.inverse ? '<span class="pill">inverse</span>' : ""}
+    <span class="sum" style="margin-left:auto">${s.started_at ? fmtTime(s.started_at) : ""}</span></div>
+    ${s.detail && Object.keys(s.detail || {}).length ? `<div class="detail">${esc(JSON.stringify(s.detail))}</div>` : ""}
+    ${s.inverse ? `<div class="detail">inverse: ${esc(JSON.stringify(s.inverse))}</div>` : ""}</div>`).join("") + `</div>`;
+}
+async function loadReleaseDetail(id) {
+  try {
+    const d = await api(`/api/v1/releases/${id}`);
+    const r = d.release; S.release = r;
+    const canRollback = ["succeeded", "failed", "cancelled", "rollback_failed"].includes(r.state);
+    const isPending = r.state === "pending_approval";
+    const isActive = ["queued", "running", "pending_approval"].includes(r.state);
+    const rep = r.rollback_report || {};
+    $("relDetailPanel").innerHTML = `
+      <div class="panel-head"><div><h2>发布单 ${esc(r.id)} ${badgeState(r.state)}</h2>
+        <div class="sub">${esc(r.changeset ? r.changeset.title : "")} · 目标 ${esc(r.target_id)} · 钉住变更集 v${r.changeset_version}</div></div>
+        <div class="action-bar" style="margin-top:0">
+          ${isPending ? `<button class="btn primary sm" onclick="approveRelease('${esc(r.id)}')">审批通过</button>
+            <button class="btn danger sm" onclick="rejectRelease('${esc(r.id)}')">驳回</button>` : ""}
+          ${isActive ? `<button class="btn sm" onclick="cancelRelease('${esc(r.id)}')">取消发布</button>` : ""}
+          ${canRollback ? `<label class="check"><input type="checkbox" id="rbForce"> 强制（跳过不可逆步骤）</label>
+            <button class="btn danger sm" onclick="rollbackRelease('${esc(r.id)}')">发起回滚</button>` : ""}
+          <button class="btn sm" onclick="loadReleaseDetail('${esc(r.id)}')">刷新</button>
+        </div></div>
+      ${r.error ? `<div class="banner bad"><b>${esc(r.error.code)}</b>：${esc(r.error.message || "")}</div>` : ""}
+      <div class="kv"><span>提交 <b>${esc(r.created_by)}</b> ${fmtTime(r.created_at)}</span>
+        ${r.approved_by ? `<span>审批 <b>${esc(r.approved_by)}</b> ${fmtTime(r.approved_at)}</span>` : ""}
+        ${r.rejected_by ? `<span>驳回 <b>${esc(r.rejected_by)}</b> ${esc(r.rejected_reason || "")}</span>` : ""}
+        ${r.cancelled_by ? `<span>取消 <b>${esc(r.cancelled_by)}</b></span>` : ""}</div>
+      <div class="kv"><span>基线指纹 <b class="mono">${short(r.base_fingerprint, 16)}</b></span>
+        <span>开始 <b>${fmtTime(r.started_at)}</b></span><span>结束 <b>${fmtTime(r.finished_at)}</b></span>
+        ${r.rollback_requested_by ? `<span>回滚发起人 <b>${esc(r.rollback_requested_by)}</b>${r.rollback_force ? "（force）" : ""}</span>` : ""}</div>
+      ${(r.job) ? `<div class="kv"><span>作业 <b>#${r.job.id}</b> ${esc(r.job.kind)}</span><span>状态 <b>${r.job.state}</b></span>
+        <span>尝试 <b>${r.job.attempts}/${r.job.max_attempts}</b></span><span>租约持有 <b>${esc(r.job.lease_owner || "-")}</b></span>
+        ${r.job.last_error ? `<span>最近错误 <b>${esc(r.job.last_error)}</b></span>` : ""}</div>` : ""}
+      <h3>执行步骤</h3>
+      ${stepRunsHTML(r.steps)}
+      <h3 style="margin-top:14px">计划步骤（${(r.plan_steps || []).length}）</h3>
+      <div class="steps">${(r.plan_steps || []).map(s => `<div class="step"><div class="top"><span class="idx">${String(s.step_index + 1).padStart(2, "0")}</span>
+        <span class="key">${esc(s.step_key)}</span><span class="badge teal">${esc(s.op)}</span><span class="sum">${esc(s.summary || "")}</span></div></div>`).join("")}</div>
+      ${rep && (rep.undone || rep.skipped_irreversible || rep.error) ? `<h3 style="margin-top:14px">回滚报告</h3>
+        <div class="banner ${rep.error ? "bad" : "ok"}">${rep.error ? `回滚错误：${esc(rep.error.code)} · ${esc(rep.error.message || "")}` : "回滚成功完成"}</div>
+        <div class="steps">${(rep.undone || []).map(u => `<div class="step"><div class="top"><span class="badge teal">已撤销</span><span class="key">${esc(u.step_key)}</span><span class="badge teal">${esc(u.op)}</span></div></div>`).join("")}
+        ${(rep.skipped_irreversible || []).map(u => `<div class="step"><div class="top"><span class="badge gray">跳过</span><span class="key">${esc(u.step_key)}</span><span class="badge teal">${esc(u.op)}</span><span class="sum">${esc(u.reason || "")}</span></div></div>`).join("")}</div>` : ""}`;
+  } catch (e) { toast(e.message, true); }
+}
+async function approveRelease(id) {
+  try { await api(`/api/v1/releases/${id}/approve`, { method: "POST" }); toast("已审批通过，等待执行器认领"); await loadReleaseDetail(id); }
+  catch (e) { toast(e.message, true); }
+}
+async function rejectRelease(id) {
+  const reason = prompt("驳回原因（可选）", "") || "";
+  try { await api(`/api/v1/releases/${id}/reject`, { method: "POST", body: { reason } }); toast("已驳回"); await loadReleaseDetail(id); }
+  catch (e) { toast(e.message, true); }
+}
+async function cancelRelease(id) {
+  try { await api(`/api/v1/releases/${id}/cancel`, { method: "POST" }); toast("已提交取消请求"); await loadReleaseDetail(id); }
+  catch (e) { toast(e.message, true); }
+}
+async function rollbackRelease(id) {
+  const force = !!(document.getElementById("rbForce") && document.getElementById("rbForce").checked);
+  try { await api(`/api/v1/releases/${id}/rollback`, { method: "POST", body: { force } }); toast("已排队回滚"); await loadReleaseDetail(id); }
+  catch (e) { toast(e.message, true); }
+}
+
+/* ---------------- 回填 ---------------- */
+async function loadBackfills() {
+  try {
+    const data = await api("/api/v1/backfills");
+    $("bfList").innerHTML = tableHTML(["检查点", "目标", "表 / 键列", "状态", "游标", "扫描 / 变更", "批次数", "更新时间"],
+      data.items.map(b => [`<span class="mono">${esc(b.checkpoint_key)}</span>`, `<span class="mono">${esc(b.target_id)}</span>`,
+        `<span class="mono">${esc(b.table)}.${esc(b.key_column)}</span>`, badgeState(b.state),
+        `<span class="mono">${esc(String(b.last_key))}</span>`,
+        `<span class="mono">${b.rows_scanned} / ${b.rows_changed}</span>`, b.batches, fmtTime(b.updated_at)]));
+  } catch (e) { toast(e.message, true); }
+}
+
+/* ---------------- 作业 ---------------- */
+async function loadJobs() {
+  try {
+    const data = await api("/api/v1/jobs?limit=200");
+    $("jobList").innerHTML = tableHTML(["ID", "类型", "发布单", "状态", "尝试", "租约持有", "可执行时间", "最近错误"],
+      data.items.map(j => [`#${j.id}`, esc(j.kind), `<span class="mono">${esc(j.release_id)}</span>`, badgeState(j.state),
+        j.attempts + "/" + j.max_attempts, `<span class="mono">${esc(j.lease_owner || "-")}</span>`, fmtTime(j.visible_at),
+        `<span class="muted">${esc((j.last_error || "").slice(0, 70)) || "-"}</span>`]));
+  } catch (e) { toast(e.message, true); }
+}
+async function tickOnce() {
+  try { const r = await api("/api/v1/admin/tick", { method: "POST", body: { max_jobs: 4 } });
+    const n = (r.processed || []).length;
+    toast(n ? `已处理 ${n} 个作业：` + r.processed.map(p => p.result).join(", ") : "队列为空，没有可处理作业");
+    const h = parseHash(); showTab(h.tab, h.id);
+  } catch (e) { toast(e.message, true); }
+}
+
+/* ---------------- 审计 ---------------- */
+async function loadAudit() {
+  try {
+    const action = $("auditAction").value.trim();
+    const data = await api("/api/v1/audit?limit=150" + (action ? "&action=" + encodeURIComponent(action) : ""));
+    $("auditList").innerHTML = `<div class="hint" style="margin-bottom:8px">共 ${data.total} 条${action ? "（按 action=" + esc(action) + " 过滤）" : ""}</div>` +
+      tableHTML(["ID", "时间", "动作", "执行者", "对象", "详情", "哈希"],
+        [...data.items].reverse().map(a => [a.id, fmtTime(a.ts), `<span class="mono">${esc(a.action)}</span>`, `<span class="muted">${esc(a.actor)}</span>`,
+          `<span class="mono">${esc(a.target)}</span>`,
+          `<span class="muted mono" style="font-size:11px">${esc(JSON.stringify(a.detail))}</span>`,
+          `<span class="mono muted">${short(a.hash, 10)}</span>`]));
+  } catch (e) { toast(e.message, true); }
+}
+async function verifyAudit() {
+  try {
+    const r = await api("/api/v1/audit/verify");
+    $("auditVerify").innerHTML = r.ok
+      ? `<div class="banner ok">审计哈希链校验通过：${r.checked} 条记录完整，尖端哈希 <span class="mono">${short(r.head || "", 20)}</span></div>`
+      : `<div class="banner bad">审计哈希链已断裂：第 ${r.broken_at} 条（checked=${r.checked}，${esc(r.reason || "")}）</div>`;
+  } catch (e) { toast(e.message, true); }
+}
+
+/* ---------------- 密钥 ---------------- */
+async function loadKeys() {
+  try {
+    const data = await api("/api/v1/keys");
+    $("keyList").innerHTML = tableHTML(["名称", "前缀", "作用域", "状态", "创建时间", "操作"],
+      data.items.map(k => [`<div style="font-weight:600">${esc(k.name)}</div><div class="hint mono">${esc(k.id)}</div>`,
+        `<span class="mono">${esc(k.prefix)}</span>`,
+        (k.scopes || []).map(s => `<span class="pill">${esc(s)}</span>`).join(" "),
+        k.disabled ? '<span class="badge bad">已停用</span>' : '<span class="badge ok">启用</span>',
+        fmtTime(k.created_at),
+        k.disabled ? "" : `<button class="btn danger sm" onclick="disableKey('${esc(k.id)}')">停用</button>`]));
+  } catch (e) { toast(e.message, true); }
+}
+async function createKey() {
+  const name = $("newKeyName").value.trim();
+  const scopes = $("newKeyScopes").value.split(",").map(s => s.trim()).filter(Boolean);
+  if (!name || !scopes.length) { toast("请填写名称与作用域", true); return; }
+  try {
+    const r = await api("/api/v1/keys", { method: "POST", body: { name, scopes } });
+    $("newKeyResult").style.display = "block";
+    $("newKeyResult").textContent = JSON.stringify(r, null, 2);
+    $("newKeyName").value = "";
+    toast("已创建 Key，请立即保存明文令牌");
+    await loadKeys();
+  } catch (e) { toast(e.message, true); }
+}
+async function disableKey(id) {
+  if (!confirm("停用后使用该 Key 的请求将返回 401，确认停用？")) return;
+  try { await api(`/api/v1/keys/${id}/disable`, { method: "POST" }); toast("已停用"); await loadKeys(); }
+  catch (e) { toast(e.message, true); }
+}
+
+/* ---------------- 启动 ---------------- */
+document.querySelectorAll("#nav button").forEach(b => b.addEventListener("click", () => go(b.dataset.tab)));
+$("applyToken").addEventListener("click", applyToken);
+$("token").addEventListener("keydown", e => { if (e.key === "Enter") applyToken(); });
+$("relFilter").addEventListener("change", () => loadReleases());
+(async function init() {
+  const url = new URLSearchParams(location.search);
+  S.token = (url.get("token") || localStorage.getItem("plinth_token") || "").trim();
+  $("token").value = S.token;
+  await refreshSession();
+  const h = parseHash();
+  showTab(h.tab, h.id);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+services:
+  plinth:
+    build: .
+    image: plinth:1.0.0
+    ports:
+      - "8080:8080"
+    environment:
+      PLINTH_DB: /data/plinth.db
+      PLINTH_TARGETS_DIR: /data/targets
+      PLINTH_WORKERS: "1"
+      PLINTH_WORKER_INTERVAL: ${PLINTH_WORKER_INTERVAL:-0.1}
+      PLINTH_RATE_CAPACITY: ${PLINTH_RATE_CAPACITY:-1200}
+      PLINTH_RATE_REFILL: ${PLINTH_RATE_REFILL:-600}
+      PLINTH_ADMIN_TOKEN: ${PLINTH_ADMIN_TOKEN:-}
+    volumes:
+      - plinth-data:/data
+    restart: unless-stopped
+
+volumes:
+  plinth-data: {}
